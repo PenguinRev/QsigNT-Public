@@ -357,9 +357,6 @@ int main(int argc, char **argv)
         }
     }
 
-    puts("Open-QQSigNT is loading...")
-    puts("Community: 1132696493")
-
     Manifest m;
     std::string err;
     if (!load_manifest(version_dir, &m, &err))
