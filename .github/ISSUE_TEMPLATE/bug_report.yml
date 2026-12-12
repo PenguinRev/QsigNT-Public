@@ -1,0 +1,78 @@
+name: Bug 反馈
+description: 启动失败、签名结果异常、接口响应不符合预期
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        贴日志和请求内容前先做一次脱敏，apikey、uin、guid、完整包体都不要原样贴出来。
+        只说"跑不起来"没法定位，下面几项尽量填全。
+
+  - type: input
+    id: env
+    attributes:
+      label: 运行环境
+      description: 发行版、架构、glibc 版本
+      placeholder: Ubuntu 22.04 x86_64 / glibc 2.35
+    validations:
+      required: true
+
+  - type: input
+    id: qqbuild
+    attributes:
+      label: QQ 版本与 build
+      description: 与 manifest 里 version 字段一致
+      placeholder: 3.2.35-54395
+    validations:
+      required: true
+
+  - type: textarea
+    id: manifest
+    attributes:
+      label: manifest.json
+      description: offset 和 init 必须保留，qua 可以删掉
+      render: json
+      placeholder: |
+        {
+          "version": "3.2.35-54395",
+          "offset": "0x6856284",
+          "init": "0x6850DD5",
+          "sign_bytes": 48
+        }
+    validations:
+      required: true
+
+  - type: textarea
+    id: startup
+    attributes:
+      label: 启动输出
+      description: 从执行命令到退出或监听成功的完整输出
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: request
+    attributes:
+      label: 出问题的请求与响应
+      description: 请求体可以截短，但要保留 command、seq 和 body 的开头几个字节
+      render: shell
+    validations:
+      required: false
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+      description: 你预期它返回什么，实际返回了什么
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: 其他线索
+      description: 换过别的 build 是否正常、依赖库是否手动补过、是否只在某个 cmd 上出错
+    validations:
+      required: false

@@ -1,0 +1,12 @@
+{
+  "name": "example",
+  "platform": "Linux",
+  "version": "<VERSION>-<BUILD>",
+  "wrapper": "wrapper.node",
+  "offset": "replace-as-your-signature-offset",
+  "init": "replace-as-your-init-offset",
+  "sign_bytes": 32,
+  "qua": "V1_LNX_NQ_<VERSION>_<BUILD>_GW_B",
+  "extra": "protobuf_of_qua_for_fallback",
+  "verified": false
+}

@@ -1,0 +1,7 @@
+build/
+*.node
+versions/*/wrapper.node
+*.o
+*.so
+__pycache__/
+.vs/
