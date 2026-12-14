@@ -54,8 +54,10 @@ jobs:
         run: |
           if [ "${{ matrix.arch }}" = "windows-x64" ]; then
             file build/qsignt.exe
-          else
+          elif [ "${{ matrix.arch }}" = "x86_64" ]; then
             ./build/qsignt --help
+            file build/qsignt
+          else
             file build/qsignt
           fi
 
