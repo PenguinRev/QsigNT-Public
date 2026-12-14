@@ -15,31 +15,46 @@ concurrency:
 
 jobs:
   build:
-    # Skip when the commit message or PR title contains [skip ci] / [ci skip]
+    # 提交信息或 PR 标题带 [skip ci] / [ci skip] 时跳过（GitHub 原生的 skip 只认 push 的 commit message）
     if: ${{ !contains(github.event.head_commit.message, '[skip ci]') && !contains(github.event.head_commit.message, '[ci skip]') && !contains(github.event.pull_request.title, '[skip ci]') && !contains(github.event.pull_request.title, '[ci skip]') }}
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install dependencies
+      - name: 安装依赖
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq cmake build-essential
 
-      - name: Configure
+      - name: 配置
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release
 
-      - name: Build
+      - name: 构建
         run: cmake --build build -j$(nproc)
 
-      - name: Smoke test
+      - name: 冒烟测试
         run: ./build/qsignt --help
 
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: qsignt-linux-x86_64
-          path: build/qsignt
-          if-no-files-found: error
-          retention-days: 14
+  windows:
+    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') && !contains(github.event.head_commit.message, '[ci skip]') && !contains(github.event.pull_request.title, '[skip ci]') && !contains(github.event.pull_request.title, '[ci skip]') }}
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 安装依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake g++-mingw-w64-x86-64
+
+      - name: 配置
+        run: cmake -B build-win -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-mingw64.cmake
+
+      - name: 构建
+        run: cmake --build build-win -j$(nproc)
+
+      - name: 冒烟测试
+        run: |
+          file build-win/qsignt.exe
+          x86_64-w64-mingw32-objdump -p build-win/qsignt.exe | grep "DLL Name"

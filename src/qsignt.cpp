@@ -17,20 +17,33 @@
 
 // Outer libs
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
 #include <dlfcn.h>
 #include <link.h>
+#endif
 
 // Others
 
 #include <mutex>
 #include <algorithm>
+#ifndef _WIN32
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 using json = nlohmann::json;
 
 // wrapper.node 在 dlopen 时需要这个符号
+#ifdef _WIN32
+extern "C" __declspec(dllexport) void qq_magic_napi_register(void *p) { (void)p; }
+#else
 extern "C" void qq_magic_napi_register(void *p) { (void)p; }
+#endif
 
 // 结果在 0x300 字节的缓冲，内部三段，每段长度写在各自的最后一个字节。
 static const size_t BUF_SIZE = 0x300;
@@ -52,15 +65,20 @@ static std::string read_file(const std::string &p)
 
 static bool file_exists(const std::string &p)
 {
+#ifdef _WIN32
+    DWORD a = GetFileAttributesA(p.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+#else
     struct stat st;
     return stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode);
+#endif
 }
 
 static std::string dir_join(const std::string &a, const std::string &b)
 {
     if (a.empty())
         return b;
-    if (a.back() == '/')
+    if (a.back() == '/' || a.back() == '\\')
         return a + b;
     return a + "/" + b;
 }
@@ -162,6 +180,8 @@ static bool load_manifest(const std::string &dir, Manifest *m, std::string *err)
 
 // 模块加载
 
+#ifndef _WIN32
+
 struct BaseSearch
 {
     const char *needle;
@@ -178,6 +198,77 @@ static int phdr_cb(struct dl_phdr_info *info, size_t, void *data)
     }
     return 0;
 }
+
+#else
+
+static std::string full_path(const std::string &p)
+{
+    char buf[MAX_PATH];
+    DWORD n = GetFullPathNameA(p.c_str(), MAX_PATH, buf, nullptr);
+    return (n && n < MAX_PATH) ? std::string(buf, n) : p;
+}
+
+static std::string parent_of(const std::string &p)
+{
+    size_t k = p.find_last_of("/\\");
+    if (k == std::string::npos || k == 0)
+        return p;
+    return p.substr(0, k);
+}
+
+static std::vector<std::string> pe_imports(const std::string &path)
+{
+    std::vector<std::string> out;
+    std::string blob = read_file(path);
+    if (blob.size() < 0x40)
+        return out;
+    const uint8_t *d = (const uint8_t *)blob.data();
+    uint32_t pe = *(const uint32_t *)(d + 0x3c);
+    if (pe + 0x60 > blob.size())
+        return out;
+    const uint8_t *coff = d + pe + 4;
+    uint16_t nsec = *(const uint16_t *)(coff + 2);
+    uint16_t optsz = *(const uint16_t *)(coff + 16);
+    const uint8_t *opt = coff + 20;
+    size_t dd = (*(const uint16_t *)opt == 0x20b) ? 112 : 96;
+    uint32_t imp = *(const uint32_t *)(opt + dd + 8);
+    if (!imp)
+        return out;
+    const uint8_t *sh = opt + optsz;
+    auto map = [&](uint32_t rva) -> const char *
+    {
+        for (uint16_t i = 0; i < nsec; i++)
+        {
+            const uint8_t *e = sh + (size_t)i * 40;
+            uint32_t vs = *(const uint32_t *)(e + 8);
+            uint32_t va = *(const uint32_t *)(e + 12);
+            uint32_t rs = *(const uint32_t *)(e + 16);
+            uint32_t ra = *(const uint32_t *)(e + 20);
+            if (rva >= va && rva < va + (rs ? rs : vs))
+            {
+                size_t off = ra + (rva - va);
+                return off < blob.size() ? (const char *)(d + off) : nullptr;
+            }
+        }
+        return nullptr;
+    };
+    const uint8_t *desc = (const uint8_t *)map(imp);
+    if (!desc)
+        return out;
+    for (int i = 0; i < 512; i++, desc += 20)
+    {
+        uint32_t name = *(const uint32_t *)(desc + 12);
+        if (!name)
+            break;
+        const char *nm = map(name);
+        if (!nm)
+            break;
+        out.push_back(nm);
+    }
+    return out;
+}
+
+#endif
 
 typedef long long (*SignFn)(const char *, unsigned char *, unsigned, int, unsigned char *);
 typedef void (*InitFn)(void *);
@@ -204,6 +295,39 @@ public:
             return false;
         }
 
+#ifdef _WIN32
+        std::string wp = full_path(m.wrapper_path());
+        std::string app_dir = parent_of(wp);
+        std::string ver_dir = parent_of(app_dir);
+        std::string path_env;
+        DWORD plen = GetEnvironmentVariableA("PATH", nullptr, 0);
+        if (plen)
+        {
+            std::vector<char> buf(plen);
+            if (GetEnvironmentVariableA("PATH", buf.data(), plen))
+                path_env = buf.data();
+        }
+        SetEnvironmentVariableA("PATH", (app_dir + ";" + ver_dir + ";" + path_env).c_str());
+        SetCurrentDirectoryA(ver_dir.c_str());
+
+        for (auto &dep : pe_imports(wp))
+        {
+            std::string a = dir_join(app_dir, dep);
+            std::string b = dir_join(ver_dir, dep);
+            LoadLibraryExA(file_exists(a) ? a.c_str() : b.c_str(), nullptr,
+                           LOAD_WITH_ALTERED_SEARCH_PATH);
+        }
+
+        handle_ = (void *)LoadLibraryA(wp.c_str());
+        if (!handle_)
+        {
+            if (err)
+                *err = "LoadLibrary 失败，错误码 " + std::to_string(GetLastError());
+            return false;
+        }
+
+        base_ = (uint64_t)(uintptr_t)handle_;
+#else
         // 部分版本的 wrapper.node 会连带加载这两个库。
         dlopen("libgnutls.so.30", RTLD_LAZY | RTLD_GLOBAL);
         dlopen("libvips-cpp.so.42", RTLD_LAZY | RTLD_GLOBAL);
@@ -226,6 +350,7 @@ public:
         }
 
         base_ = bs.base;
+#endif
         fn_ = (SignFn)(base_ + m.offset);
         if (m.init_off)
             init_fn_ = (InitFn)(base_ + m.init_off);

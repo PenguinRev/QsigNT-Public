@@ -10,7 +10,6 @@ permissions:
 
 jobs:
   build:
-    # Skip when the commit message contains [skip ci] / [ci skip]
     if: ${{ !contains(github.event.head_commit.message, '[skip ci]') && !contains(github.event.head_commit.message, '[ci skip]') }}
     runs-on: ubuntu-22.04
     strategy:
@@ -23,63 +22,78 @@ jobs:
           - arch: aarch64
             compiler: aarch64-linux-gnu-g++
             cmake_args: '-DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64'
+          - arch: windows-x64
+            compiler: x86_64-w64-mingw32-g++
+            cmake_args: '-DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-mingw64.cmake'
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install dependencies
+      - name: 安装依赖
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq cmake build-essential
+          sudo apt-get install -y -qq cmake build-essential zip
           if [ "${{ matrix.arch }}" = "aarch64" ]; then
             sudo apt-get install -y -qq g++-aarch64-linux-gnu
           fi
+          if [ "${{ matrix.arch }}" = "windows-x64" ]; then
+            sudo apt-get install -y -qq g++-mingw-w64-x86-64
+          fi
 
-      - name: Configure
+      - name: 配置
         run: |
           cmake -B build -DCMAKE_BUILD_TYPE=Release \
                 -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} \
                 ${{ matrix.cmake_args }}
 
-      - name: Build
+      - name: 构建
         run: cmake --build build -j$(nproc)
 
-      - name: Smoke test
-        if: matrix.arch == 'x86_64'
+      - name: 冒烟测试
         run: |
-          ./build/qsignt --help
-          file build/qsignt
+          if [ "${{ matrix.arch }}" = "windows-x64" ]; then
+            file build/qsignt.exe
+          else
+            ./build/qsignt --help
+            file build/qsignt
+          fi
 
-      - name: Package
+      - name: 打包
         run: |
           mkdir -p dist
-          cp build/qsignt dist/qsignt-${{ matrix.arch }}
-          cp README.md LICENSE dist/
-          cd dist && tar czf ../qsignt-${{ matrix.arch }}.tar.gz *
+          if [ "${{ matrix.arch }}" = "windows-x64" ]; then
+            cp build/qsignt.exe dist/qsignt-${{ matrix.arch }}.exe
+            cp README.md LICENSE dist/
+            cd dist && zip -r ../qsignt-${{ matrix.arch }}.zip *
+          else
+            cp build/qsignt dist/qsignt-${{ matrix.arch }}
+            cp README.md LICENSE dist/
+            cd dist && tar czf ../qsignt-${{ matrix.arch }}.tar.gz *
+          fi
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: qsignt-${{ matrix.arch }}
-          path: qsignt-${{ matrix.arch }}.tar.gz
+          path: |
+            qsignt-${{ matrix.arch }}.tar.gz
+            qsignt-${{ matrix.arch }}.zip
           retention-days: 7
 
   release:
     needs: build
     runs-on: ubuntu-22.04
     steps:
-      - name: Download artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
 
-      - name: List artifacts
+      - name: 列出产物
         run: ls -lh artifacts
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/*.tar.gz
-          generate_release_notes: true
+          files: |
+            artifacts/*.tar.gz
+            artifacts/*.zip
