@@ -5,3 +5,4 @@ versions/*/wrapper.node
 *.so
 __pycache__/
 .vs/
+build-win/

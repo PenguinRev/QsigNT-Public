@@ -6,7 +6,7 @@
   [![Build Status](https://github.com/PenguinRev/QsigNT-Public/actions/workflows/build.yml/badge.svg)](https://github.com/PenguinRev/QsigNT-Public/actions/workflows/build.yml)
   [![Release](https://img.shields.io/github/v/release/PenguinRev/QsigNT-Public?color=blue)](https://github.com/PenguinRev/QsigNT-Public/releases)
   [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-  [![Platform](https://img.shields.io/badge/platform-linux%20%7C%20x86__64%20%7C%20aarch64-lightgrey)](https://github.com/PenguinRev/QsigNT-Public)
+  [![Platform](https://img.shields.io/badge/platform-linux%20%7C%20windows%20%7C%20x86__64%20%7C%20aarch64-lightgrey)](https://github.com/PenguinRev/QsigNT-Public)
 </div>
 
 ---
@@ -38,6 +38,15 @@ cmake --build build -j
 
 产物位于 `build/qsignt`。
 
+另一张柜台：
+
+```bash
+cmake -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-mingw64.cmake
+cmake --build build-win -j
+```
+
+产物位于 `build-win/qsignt.exe`。
+
 构建环境要求：
 
 - GCC 9+ / Clang 10+
@@ -65,12 +74,14 @@ versions/<build>/
 <client-install-dir>/resources/app/
 ```
 
+Windows 下柜门开在同一处；有些同伴并不住在同一格。
+
 ### Manifest
 
 | Field | Required | Description |
 |---|---|---|
 | `name` | No | 档案标识，仅用于日志 |
-| `platform` | No | 响应中的平台标识，默认 `Linux` |
+| `platform` | No | 响应中的平台标识，`Linux` 或 `Windows`，默认 `Linux` |
 | `version` | No | 版本标识，例如 `3.2.35-54395` |
 | `wrapper` | No | 原生组件文件名，默认 `wrapper.node` |
 | `offset` | **Yes** | 签名函数 VA，不能为 0 |
@@ -85,6 +96,8 @@ versions/<build>/
 这里记录的是虚拟地址（VA），而不是文件偏移或调用点地址。
 
 同一份原生组件可以使用相同的地址记录；更换 build 后必须重新定位。
+
+`qua` 的平台段与档案所在平台一致。
 
 ## Opening the Service
 
@@ -113,6 +126,8 @@ versions/<build>/
 ```bash
 export LD_LIBRARY_PATH=<client-resource-dir>/sharp-lib:<client-resource-dir>:$LD_LIBRARY_PATH
 ```
+
+Windows 下不必设置这一条，同伴由服务自己去找。
 
 ## The Stamp Interface
 
