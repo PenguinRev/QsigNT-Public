@@ -29,6 +29,22 @@ QsigNT 是这个小邮局的独立印章服务。它通过加载指定的原生�
 
 每位邮差需要自行准备与目标版本匹配的 `manifest.json`。
 
+## The Native Core
+
+内核已抽为独立子模块 `qsigntcore`，位于 `third_party/qsigntcore`。
+本仓库只保留命令行、HTTP 服务与日志；内核失败通过 C ABI 返回错误文本。
+
+首次克隆后初始化子模块：
+
+```bash
+git submodule update --init --recursive
+```
+
+CMake 以 `add_subdirectory` 方式链接内核（目标 `qsigntcore`，别名 `qsignt::core`）。
+如需指向别处的内核源码，可传 `-DQSIGNTCORE_SOURCE_DIR=<path>`。
+
+见[`https://github.com/PenguinRev/QsigNTCore`](https://github.com/PenguinRev/QsigNTCore)
+
 ## Building the Post Office
 
 ```bash
