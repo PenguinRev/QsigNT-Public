@@ -127,6 +127,17 @@ int main(int argc, char **argv) {
         }
         std::string cmd = j.value("command", std::string());
         std::string body = j.value("body", std::string());
+        // uin：数字与字符串都收；缺省或空串交给内核按 "0" 处理。
+        std::string uin;
+        if (j.contains("uin")) {
+            const auto &v = j["uin"];
+            if (v.is_string())
+                uin = v.get<std::string>();
+            else if (v.is_number_unsigned())
+                uin = std::to_string(v.get<uint64_t>());
+            else if (v.is_number_integer())
+                uin = std::to_string(v.get<int64_t>());
+        }
         if (cmd.empty()) {
             res.status = 400;
             res.set_content(json{{"code", -1}, {"message", "缺少 command"}, {"value", json::object()}}.dump(),
@@ -134,7 +145,8 @@ int main(int argc, char **argv) {
             return;
         }
         std::string s, e, t;
-        if (!sg.sign(cmd, seq, decode_body(body), &s, &e, &t, &err)) {
+        if (!sg.sign(cmd, seq, decode_body(body), &s, &e, &t, nullptr,
+                     uin.empty() ? nullptr : uin.c_str(), &err)) {
             res.status = 500;
             res.set_content(json{{"code", -1}, {"message", "签名失败: " + err}, {"value", json::object()}}.dump(),
                             "application/json");

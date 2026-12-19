@@ -179,6 +179,7 @@ Content-Type: `application/json`
 字段说明：
 
 - `body`：待签数据的十六进制字符串。
+- `uin`：账号 uin，数字或字符串都收；缺省或空串时内核按 `"0"` 处理。
 - `qua`：请求中的版本标识。
 - 当请求中的 `qua` 与 manifest 不一致时，响应会附带 `warning`，但仍会正常返回签名。
 
