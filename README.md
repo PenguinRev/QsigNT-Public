@@ -130,8 +130,10 @@ Windows 下柜门开在同一处；有些同伴并不住在同一格。
 | `--version-dir` | `versions/example` | 档案目录 |
 | `--host` | `0.0.0.0` | 监听地址 |
 | `--port` | `8080` | 监听端口 |
-| `--token` | Empty | 设置后要求 Bearer Authorization |
+| `--token` | Empty | 设置后要求 Bearer Authorization，只作用于 V2 |
 | `--send-extra` | Disabled | 控制初始化阶段的额外上下文注入 |
+| `--compat-v1` | Disabled | 启用 Lagrange V1 的 `/api/sign` 接口 |
+| `--strict-v1` | Disabled | V1 的 `/api/sign/<版本>` 要求 build 号命中，需配合 `--compat-v1` |
 
 建议启用 `--send-extra`。如果不清楚其用途，请保持默认建议配置。
 
@@ -147,7 +149,7 @@ Windows 下不必设置这一条，同伴由服务自己去找。
 
 ## The Stamp Interface
 
-### POST `/api/sign/sec-sign`
+### POST `/api/sign/sec-sign`（Milky / V2）
 
 Content-Type: `application/json`
 
@@ -189,17 +191,43 @@ Content-Type: `application/json`
 Authorization: Bearer <token>
 ```
 
+### POST `/api/sign`（Lagrange V1）
+
+需 `--compat-v1` 才注册，默认不开。
+
+```json
+{"cmd": "wtlogin.trans_emp", "seq": 1, "src": "00"}
+```
+
+```json
+{"value": {"sign": "DA62FF92...", "token": "", "extra": "..."}}
+```
+
+- `src`：十六进制串，大小写都收；`seq` 超出 `int` 范围截到上限。
+- 没有 `qua` 与 `uin`：分别由 manifest 与内核兜底。
+- 失败用状态码表达：400 参数问题，500 签名失败。
+
+`POST /api/sign/<版本>` 默认宽松，版本段不参与校验；加 `--strict-v1` 才要求命中 build 号，`<build>`、`<version>-<build>`、整串 QUA 均可，只给 `<version>` 直接 400。
+
+V1 客户端不带 `Authorization`，这条路由不校验 token，`--token` 只作用于 V2。默认关闭，打开即无鉴权入口，别直接暴露公网。
+
 ### Integration
 
 本服务可作为外部消息适配层的签名后端使用。
 
-对接时填写服务的基础 URL 即可，无需附加接口路径：
+V2（Milky）填写服务的基础 URL 即可，无需附加接口路径：
 
 ```text
 http://127.0.0.1:8080
 ```
 
 具体接口路径由调用方负责处理。
+
+V1 填的是完整地址，要带上 `/api/sign`：
+
+```text
+http://127.0.0.1:8080/api/sign
+```
 
 ### GET `/health`
 
